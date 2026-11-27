@@ -1,9 +1,9 @@
 ---
 
 - name: Ensure yum-utils is installed
-  raw: dnf -y install yum-utils
+  ansible.builtin.raw: dnf -y install yum-utils
 
 - name: Install packages (Fedora)
-  dnf:
+  ansible.builtin.dnf:
     name: "{{ postfix_packages }}"
     state: present

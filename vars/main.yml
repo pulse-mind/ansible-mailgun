@@ -1,0 +1,9 @@
+---
+
+# File written by postmap for each map type that it compiles.
+mailgun_sasl_db_suffixes:
+  hash: .db
+  btree: .db
+  lmdb: .lmdb
+  cdb: .cdb
+mailgun_sasl_db_path: "{{ mailgun_sasl_passwd_path }}{{ mailgun_sasl_db_suffixes[mailgun_sasl_map_type] }}"

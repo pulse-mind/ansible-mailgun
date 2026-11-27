@@ -2,3 +2,6 @@
 
 postfix_packages:
   - postfix
+  # The SASL mechanisms (PLAIN, LOGIN) of the Postfix SMTP client: without them it fails with "no mechanism
+  # available". Only a Recommends of libsasl2-2, so missing from minimal installs.
+  - libsasl2-modules

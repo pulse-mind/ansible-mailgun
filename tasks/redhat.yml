@@ -1,6 +1,6 @@
 ---
 
 - name: Install packages (Red Hat)
-  yum:
+  ansible.builtin.dnf:
     name: "{{ postfix_packages }}"
     state: present

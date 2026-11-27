@@ -7,6 +7,13 @@
 mailgun_username: username@example.com
 mailgun_password: supersecret
 mailgun_smtp: smtp.mailgun.org
+mailgun_port: 587
+
+# The SMTP credentials go in this file (mode 0600), not in main.cf which every local user can read.
+mailgun_sasl_passwd_path: /etc/postfix/sasl_passwd
+# Map type of that file, compiled by postmap (hash, btree, lmdb or cdb): hash is the default of the Postfix
+# packages of Debian and Ubuntu.
+mailgun_sasl_map_type: hash
 
 # Who should receive root's email?
 #root_forward: user@example.com

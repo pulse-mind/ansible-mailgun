@@ -3,50 +3,91 @@
 # We will look for the most specific variable files first and eventually
 # end up with the least-specific files.
 - name: Gather variables for each operating system
-  include_vars: "{{ item }}"
+  ansible.builtin.include_vars: "{{ item }}"
   with_first_found:
-    - "../vars/{{ ansible_distribution | lower }}-{{ ansible_distribution_version | lower }}.yml"
-    - "../vars/{{ ansible_distribution | lower }}.yml"
-    - "../vars/{{ ansible_os_family | lower }}.yml"
+    - "../vars/{{ ansible_facts['distribution'] | lower }}-{{ ansible_facts['distribution_version'] | lower }}.yml"
+    - "../vars/{{ ansible_facts['distribution'] | lower }}.yml"
+    - "../vars/{{ ansible_facts['os_family'] | lower }}.yml"
   tags:
     - always
 
-- import_tasks: fedora.yml
-  when: ansible_distribution == 'Fedora'
+- ansible.builtin.import_tasks: fedora.yml
+  when: ansible_facts['distribution'] == 'Fedora'
 
-- import_tasks: redhat.yml
+- ansible.builtin.import_tasks: redhat.yml
   when:
-    - ansible_os_family == 'RedHat'
-    - ansible_distribution != 'Fedora'
+    - ansible_facts['os_family'] == 'RedHat'
+    - ansible_facts['distribution'] != 'Fedora'
 
-- import_tasks: debian.yml
-  when: ansible_os_family == 'Debian'
+- ansible.builtin.import_tasks: debian.yml
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Write the Mailgun SMTP credentials
+  ansible.builtin.template:
+    src: sasl_passwd.j2
+    dest: "{{ mailgun_sasl_passwd_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  register: mailgun_sasl_passwd
+
+- name: Check the compiled credentials map
+  ansible.builtin.stat:
+    path: "{{ mailgun_sasl_db_path }}"
+  register: mailgun_sasl_db
+
+- name: Compile the credentials map
+  ansible.builtin.command: postmap {{ mailgun_sasl_map_type }}:{{ mailgun_sasl_passwd_path }}
+  when: mailgun_sasl_passwd is changed or not mailgun_sasl_db.stat.exists
+  notify:
+    - restart postfix
+
+# The compiled map holds the password too: keep it as private as its source.
+- name: Restrict the compiled credentials map
+  ansible.builtin.file:
+    path: "{{ mailgun_sasl_db_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+  # In check mode the map of a first run is not compiled: nothing to restrict yet.
+  when: mailgun_sasl_db.stat.exists or not ansible_check_mode
 
 - name: Include Mailgun configuration in main.conf
-  lineinfile:
+  ansible.builtin.lineinfile:
     dest: /etc/postfix/main.cf
     line: "{{ item.line }}"
     regexp: "{{ item.regexp }}"
   with_items:
-    - { regexp: "^relayhost", line: "relayhost = [{{ mailgun_smtp }}]:587" }
+    - { regexp: "^relayhost", line: "relayhost = [{{ mailgun_smtp }}]:{{ mailgun_port }}" }
     - { regexp: "^smtp_tls_security_level", line: "smtp_tls_security_level = encrypt" }
     - { regexp: "^smtp_tls_note_starttls_offer", line: "smtp_tls_note_starttls_offer = yes" }
     - { regexp: "^smtp_sasl_auth_enable", line: "smtp_sasl_auth_enable = yes" }
-    - { regexp: "^smtp_sasl_password_maps", line: "smtp_sasl_password_maps = static:{{ mailgun_username }}:{{ mailgun_password }}" }
     - { regexp: "^smtp_sasl_security_options", line: "smtp_sasl_security_options = noanonymous" }
   notify:
     - restart postfix
 
+# Apart: the line it replaces may be the static:user:password of the older versions of this role, which --diff
+# would print.
+- name: Point Postfix to the Mailgun credentials
+  ansible.builtin.lineinfile:
+    dest: /etc/postfix/main.cf
+    line: "smtp_sasl_password_maps = {{ mailgun_sasl_map_type }}:{{ mailgun_sasl_passwd_path }}"
+    regexp: "^smtp_sasl_password_maps"
+  no_log: true
+  notify:
+    - restart postfix
+
 - name: Ensure Postfix has started and will start on reboot
-  service:
+  ansible.builtin.service:
     name: postfix
     state: started
-    enabled: yes
+    enabled: true
 
 - name: Set root's email forward
-  lineinfile:
+  ansible.builtin.lineinfile:
     dest: /root/.forward
-    create: yes
+    create: true
     line: "{{ root_forward }}"
   when:
     - root_forward is defined
